@@ -1,4 +1,5 @@
 def is_bc_valid(self):
+    # Validate the blockchain
     for i in range(1, len(self.chain)):
         current_block = self.chain[i]
         previous_block = self.chain[i-1]
@@ -10,5 +11,4 @@ def is_bc_valid(self):
         # Check if the current block points to the correct previous block
         if current_block.prior_hash != previous_block.hash:
             return False
-          
     return True
