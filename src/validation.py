@@ -1,14 +1,11 @@
 def is_bc_valid(self):
     # Validate the blockchain
-    for i in range(1, len(self.chain)):
-        current_block = self.chain[i]
-        previous_block = self.chain[i-1]
-
+    for i in range(len(self.chain)): # Check all, including genesis
         # Check if the current block's hash is correct
-        if current_block.hash != current_block.create_hash():
+        if i > 0 and self.chain[i].prior_hash != self.chain[i-1].hash:
             return False
-        
-        # Check if the current block points to the correct previous block
-        if current_block.prior_hash != previous_block.hash:
+        if self.chain[i].hash != self.chain[i].create_hash():
+            return False
+        if self.chain[i].hash[:self.difficulty] != '0' * self.difficulty:
             return False
     return True
