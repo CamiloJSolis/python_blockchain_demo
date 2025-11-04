@@ -4,8 +4,8 @@ import json
 from urllib.parse import urlparse
 import requests
 
-from transaction import Transaction
-from validation import is_bc_valid
+from .transaction import Transaction
+from .validation import is_bc_valid
 import logging
 
 # Configure logging

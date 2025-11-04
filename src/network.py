@@ -1,6 +1,7 @@
-from flask import Flask, jsonify, request
-from block import BlockChainManager, Block
-from transaction import Transaction
+from flask import Flask, jsonify, request, Response
+import json
+from .block import BlockChainManager, Block
+from .transaction import Transaction
 import logging
 
 # Configure logging
@@ -25,9 +26,6 @@ def home():
                 <li>Current chain length: {chain_length}</li>
                 <li>Registered nodes: {node_count}</li>
                 <li><a href="/chain">View full chain (JSON)</a></li>
-                <li><a href="/mine">Mine a new block</a></li>
-                <li><a href="/balance/YOUR_ADDRESS">Check balance (replace YOUR_ADDRESS)</a></li>
-                <li><a href="/nodes/resolve">Resolve consensus</a></li>
             </ul>
             <p><small>Debug mode: {app.debug} | Port: {PORT}</small></p>
         </body>
@@ -49,7 +47,9 @@ def mine():
             'miner_address': miner_address
         }
         logger.info(f"Mined block: {last_block.hash}")
-        return jsonify(response), 200
+
+        json_str = json.dumps(response, indent=2, sort_keys=True)
+        return Response(json_str, minetype='application/json'), 200
     except Exception as ex:
         logger.error(f"Error mining block: {ex}")
         return jsonify({'error': 'Failed to mine block'}), 500
@@ -139,7 +139,8 @@ def full_chain():
             'chain': blockchain.chain_dict,
             'length': len(blockchain.chain)
         }
-        return jsonify(response), 200
+        json_str = json.dumps(response, indent=2, sort_keys=True)
+        return Response(json_str, mimetype='application/json'), 200
     except Exception as ex:
         logger.error(f"Error retrieving chain: {ex}")
         return jsonify({'error': 'Failed to retrieve chain'}), 500

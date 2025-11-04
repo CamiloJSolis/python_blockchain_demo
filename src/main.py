@@ -1,4 +1,4 @@
-from network import app
+from .network import app
 from argparse import ArgumentParser
 
 if __name__ == "__main__":
