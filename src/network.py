@@ -39,7 +39,7 @@ def mine():
     # Mine a new block and broadcast it
     try:
         miner_address = request.args.get('miner_address', 'miner-address')
-        blockchain.mine_pending_transactions('miner-address')
+        blockchain.mine_pending_transactions(miner_address)
         last_block = blockchain.get_last_block()
         response = {
             'message': 'New Block Forged',
@@ -84,7 +84,7 @@ def new_transaction():
         return jsonify(response), 201
     except ValueError as e:
         logger.error(f"Validation error in transaction: {e}")
-        return jsonify({'error': 'Invalid transaction data'}), 400
+        return jsonify({'error': str(e)}), 400
     except Exception as e:
         logger.error(f"Unexpected error creating transaction: {type(e).__name__}: {e}")
         return jsonify({'error': 'Failed to create transaction'}), 400
@@ -117,10 +117,13 @@ def add_transaction():
         if any(tx.to_dict() == transaction.to_dict() for tx in blockchain.pending_transactions):
             logger.info(f"Duplicate transaction ignored: {transaction}")
             return jsonify({'message': 'Transaction already pending'}), 200
-
-        blockchain.pending_transactions.append(transaction)
-        logger.info(f"Received and added broadcasted transaction: {transaction}")
-        return jsonify({'message': 'Transaction added'}), 201
+        try:
+            blockchain.add_pending_transaction(transaction)
+            logger.info(f"Received and added broadcasted transaction: {transaction}")
+            return jsonify({'message': 'Transaction added'}), 201
+        except ValueError as e:
+            logger.error(f"Validation error in add transaction: {e}")
+            return jsonify({'error': 'Insufficient balance'}), 400
     except ValueError as e:
         logger.error(f"Validation error in add transaction: {e}")
         return jsonify({'error': 'Invalid transaction data'}), 400
@@ -202,16 +205,9 @@ def add_block():
         if not blockchain.is_bc_valid_for_chain(blockchain.chain + [block]):
             return jsonify({'error': 'Invalid block (validation failed)'}), 400
         blockchain.chain.append(block)
+        blockchain.remove_confirmed_transactions(block)
         logger.info(f"Added block: {block.hash}")
         return jsonify({'message': 'Block added'}), 201
     except Exception as ex:
         logger.error(f"Error adding block: {ex}")
         return jsonify({'error': 'Failed to add block'}), 400
-
-if __name__ == '__main__':
-    from argparse import ArgumentParser
-    parser = ArgumentParser()
-    parser.add_argument('-p', '--port', default=5000, type=int, help='Port to listen on')
-    args = parser.parse_args()
-    PORT = args.port
-    app.run(host='0.0.0.0', port=args.port, debug=True)

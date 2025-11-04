@@ -6,7 +6,7 @@ class Transaction:
     def __init__(self, from_address, to_address, amount):
         self.from_address = from_address
         self.to_address = to_address
-        self.amount = amount
+        self.amount = float(amount)
         logger.debug(f"Created transaction: {self}")
 
     def __repr__(self):

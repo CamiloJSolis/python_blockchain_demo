@@ -3,6 +3,7 @@ import time
 import json
 from urllib.parse import urlparse
 import requests
+
 from transaction import Transaction
 from validation import is_bc_valid
 import logging
@@ -35,7 +36,8 @@ class Block:
         while self.hash[:difficulty] != target:
             self.nonce += 1
             self.hash = self.create_hash()
-            logger.debug(f"Mining.. Current nonce: {self.nonce}, Current hash: {self.hash}")
+            if self.nonce % 10000 == 0:
+                logger.debug(f"Mining.. Current nonce: {self.nonce}, Current hash: {self.hash}")
 
     def to_dict(self):
         # Serialize block to dict for JSON
@@ -59,15 +61,17 @@ class Block:
 
 class BlockChainManager:
     def __init__(self):
-        self.chain = [self.create_genesis_block()]  # Initialize the blockchain with the genesis block
         self.difficulty = 4  # Set the mining difficulty (number of leading zeros required in the hash)
         self.pending_transactions = []  # List to hold pending transactions
         self.mining_reward = 100  # Set mining reward for miners
         self.nodes = set()  # Set of other node URLs for P2P
+        self.chain = [self.create_genesis_block()]  # Initialize the blockchain with the genesis block
+        self.chain[0].mine_block(self.difficulty)
 
     def create_genesis_block(self):
         # Create the first block in the chain with fixed parameters
-        return Block(time.time(), [], "0")
+        reward_tx = Transaction(None, 'genesis_miner', self.mining_reward)
+        return Block(time.time(), [reward_tx], "0")
 
     def get_last_block(self):
         # Return the last block in the chain
@@ -82,10 +86,12 @@ class BlockChainManager:
 
     def mine_pending_transactions(self, mining_reward_address):
         # Mine pending transactions into a new block
-        block = Block(time.time(), self.pending_transactions, self.get_last_block().hash)
+        reward_tx = Transaction(None, mining_reward_address, self.mining_reward)
+        block = Block(time.time(), [reward_tx] + self.pending_transactions, self.get_last_block().hash)
         block.mine_block(self.difficulty)
         self.chain.append(block) # Add the newly mined block to the chain
-        self.pending_transactions = [Transaction(None, mining_reward_address, self.mining_reward)]  # Reset the list of pending transactions and add a transaction to the reward winner
+        self.remove_confirmed_transactions(block)
+        self.pending_transactions = []  # Reset the list of pending transactions and add a transaction to the reward winner
         self.broadcast_block(block) # Broadcast the new block to other nodes
 
     def broadcast_block(self, block):
@@ -104,8 +110,7 @@ class BlockChainManager:
             self.nodes.discard(node)
 
     def create_transaction(self, transaction):
-        # Add transaction to pending list and broadcast it
-        self.pending_transactions.append(transaction)
+        self.add_pending_transaction(transaction)
         self.broadcast_transaction(transaction)
         logger.info(f"Created transaction: {transaction}")
 
@@ -193,22 +198,40 @@ class BlockChainManager:
 
         if new_chain:
             self.chain = new_chain
+            self.remove_confirmed_transactions()
             logger.info("Chain replaced with longer valid chain")
             return True
         return False
 
     def is_bc_valid_for_chain(self, chain):
-        # Validate a candidate chain
-        if len(chain) == 0:
-            return False
-        for i in range(1, len(chain)):
-            current_block = chain[i]
-            previous_block = chain[i - 1]
-            if current_block.hash != current_block.create_hash(): # Check if the current block's hash is correct
+        for i in range(len(chain)):  # Check all, including genesis
+            if i > 0 and chain[i].prior_hash != chain[i - 1].hash:
                 return False
-            if current_block.prior_hash != previous_block.hash:  # Check if the current block points to the correct previous block
+            if chain[i].hash != chain[i].create_hash():
+                return False
+            if chain[i].hash[:self.difficulty] != '0' * self.difficulty:
                 return False
         return True
+
+    def add_pending_transaction(self, transaction):
+        if transaction.from_address is not None:
+            current_balance = self.get_balance_of_address(transaction.from_address)
+            pending_out = sum(tx.amount for tx in self.pending_transactions if tx.from_address == transaction.from_address)
+            if current_balance - pending_out < transaction.amount:
+                raise ValueError("Insufficient balance")
+            self.pending_transactions.append(transaction)
+
+    def remove_confirmed_transactions(self, new_block=None):
+        if new_block:
+            confirmed_tx = {json.dumps(tx.to_dict(), sort_keys=True) for tx in new_block.transactions}
+            self.pending_transactions = [tx for tx in self.pending_transactions if
+                                         json.dumps(tx.to_dict(), sort_keys=True) not in confirmed_tx]
+        else:  # For full chain replace, scan entire chain
+            all_confirmed = set()
+            for block in self.chain:
+                for tx in block.transactions:
+                    all_confirmed.add(json.dumps(tx.to_dict(), sort_keys=True))
+            self.pending_transactions = [tx for tx in self.pending_transactions if json.dumps(tx.to_dict(), sort_keys=True) not in all_confirmed]
 
     @property
     def chain_dict(self):
